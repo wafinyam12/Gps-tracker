@@ -7,7 +7,7 @@ Penataan lokal pada 9 Desember 2026 menggunakan repository yang sama, bukan dua 
 | Production source | `D:/gps tracker` | `main` | `gps-tracker` | `gps-tracker-mobile` |
 | Staging source | `D:/sales daily staging` | `staging` | `gps-tracker` | `gps-tracker-mobile` |
 
-Folder staging sebelum penataan dipertahankan pada `D:/sales daily staging-backup-20261209-before-git`. Source production terkini menjadi baseline main; commit GitHub September tidak digunakan untuk menimpa source. Riwayat kedua sisi tetap terjangkau. Penataan lokal ini tidak melakukan push, deployment server, build atau OTA.
+Folder staging sebelum penataan dipertahankan pada `D:/sales daily staging-backup-20261209-before-git`. Source production terkini menjadi baseline main; commit GitHub September tidak digunakan untuk menimpa source. Riwayat kedua sisi tetap terjangkau. Penataan awal hanya lokal; setelah pengguna meminta push, main dan staging diterbitkan ke GitHub pada 9 Desember 2026. Tidak ada deployment server, build APK atau OTA dalam penataan/publikasi Git ini.
 
 ## Periksa status
 
@@ -32,11 +32,16 @@ Jika merge menyentuh konfigurasi lingkungan, pertahankan nilai masing-masing lin
 
 ## Pull dan push
 
-Pengguna memilih penataan lokal saja. `main` lokal belum dipush dan branch `staging` belum dibuat di origin oleh task ini. Karena itu gunakan `merge main` untuk sinkronisasi lokal; jangan memakai `pull origin main` dari checkout staging untuk mencoba mengambil perubahan lokal yang belum dipush.
+Setelah instruksi lanjutan pengguna “oke sekarang push”, `main` dan `staging` berhasil dipush tanpa force. Keduanya kini melacak `origin/main` dan `origin/staging`. GitHub branch lama `staging/sdk54-main` diganti nama melalui API rename menjadi `legacy/staging-sdk54-main`, dengan tip commit tetap `e72377003bf797ff01003c48b18c7924c8f115ed`. Ini membebaskan namespace `staging` sambil mempertahankan riwayat branch lama. Branch legacy lokal juga melacak nama remote yang baru.
 
-Main lokal melacak `origin/main`, tetapi tidak dipush dalam penataan ini. GitHub masih memiliki branch lama `staging/sdk54-main`: namespace tersebut bertabrakan dengan nama remote baru `staging`. Sebelum membuat `origin/staging`, penataan nama branch lama di GitHub harus disetujui terpisah; rename lokal ke `legacy/staging-*` tidak mengubah remote.
+Untuk mengambil perubahan remote pada masing-masing checkout:
 
-Setelah publikasi serta penataan namespace remote disetujui, tracking yang sesuai adalah `main` ke `origin/main` dan `staging` ke `origin/staging`. Sesudah itu `git pull --ff-only` pada masing-masing checkout mengambil branch remote yang dilacak. Push bukan bagian penataan sekarang.
+```powershell
+git -C 'D:/gps tracker' pull --ff-only
+git -C 'D:/sales daily staging' pull --ff-only
+```
+
+Pull tersebut memperbarui branch yang dilacak masing-masing; untuk membawa fitur main ke staging, tetap gunakan `merge main` dari checkout staging. Perubahan lokal yang belum di-commit/dipush tidak otomatis tersedia dari remote. Push berikutnya mengikuti otorisasi task; jangan menganggap publikasi Git sebagai deployment server atau OTA.
 
 ## Build dan laporan
 
