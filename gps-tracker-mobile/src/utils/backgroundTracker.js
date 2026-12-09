@@ -1,18 +1,14 @@
 import * as TaskManager from 'expo-task-manager';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
-import apiClient from '../api/client';
 import { canTrackLocation } from './roles';
 import { offlineQueue } from './offlineQueue';
 import { visitSampleQueue } from './visitSampleQueue';
 import { visitTrackingOptions } from './visitSampleQueueCore';
 import { logEvent } from './diagnosticLogger';
+import { locationPingScheduler, submitRoutineLocation } from './locationPingScheduler';
 
 const LOCATION_TRACKING_TASK = 'background-location-tracking';
-
-const normalizeBearing = (heading) => (
-  typeof heading === 'number' && heading >= 0 && heading <= 360 ? heading : null
-);
 
 const getStoredUser = async () => {
   const storedUser = await SecureStore.getItemAsync('user_data');
@@ -58,16 +54,7 @@ if (typeof TaskManager.isTaskDefined !== 'function' || !TaskManager.isTaskDefine
             }
           }
 
-          // Ping ke server
-          await apiClient.post('/location/ping', {
-            latitude: location.coords.latitude,
-            longitude: location.coords.longitude,
-            accuracy: location.coords.accuracy,
-            speed: location.coords.speed,
-            bearing: normalizeBearing(location.coords.heading),
-            recorded_at: new Date(location.timestamp).toISOString(),
-            is_mock_location: location.mocked || false,
-          });
+          await submitRoutineLocation(user.id, location);
 
         } catch (e) {
           logEvent('tracking.background_ping_failed', { status: e.response?.status, error_code: e.code });
@@ -94,7 +81,7 @@ export const startBackgroundTracking = async () => {
     const consent = await SecureStore.getItemAsync(`background_location_consent_${user.id}`);
     if (consent !== 'accepted') return false;
     const activeVisit = await visitSampleQueue.activeVisit(String(user.id));
-    const mode = activeVisit ? 'visit' : 'general';
+    const mode = activeVisit ? 'visit-v2' : 'general-v2';
     const modeKey = `location_tracking_mode_${user.id}`;
     const started = await Location.hasStartedLocationUpdatesAsync(LOCATION_TRACKING_TASK);
     if (started && await SecureStore.getItemAsync(modeKey) === mode) {
@@ -117,9 +104,10 @@ export const startBackgroundTracking = async () => {
     }
 
     const cadence = visitTrackingOptions(Boolean(activeVisit));
+    await locationPingScheduler.start(String(user.id));
     await Location.startLocationUpdatesAsync(LOCATION_TRACKING_TASK, {
       accuracy: cadence.accuracy === 'high' ? Location.Accuracy.High : Location.Accuracy.Balanced,
-      timeInterval: cadence.timeInterval,
+      timeInterval: cadence.timeInterval + (activeVisit ? 0 : Math.floor(Math.random() * 15000)),
       distanceInterval: cadence.distanceInterval,
       foregroundService: {
         notificationTitle: "GPS Tracker Aktif",
@@ -145,6 +133,8 @@ export const stopBackgroundTracking = async () => {
       await Location.stopLocationUpdatesAsync(LOCATION_TRACKING_TASK);
       logEvent('tracking.stopped');
     }
+    const user = await getStoredUser();
+    if (user?.id != null) await locationPingScheduler.clear(String(user.id));
     return true;
   } catch (e) {
     logEvent('tracking.stop_failed', { error_code: e?.code });

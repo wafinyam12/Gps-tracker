@@ -2,6 +2,7 @@
 
 use App\Jobs\SyncSapCustomerCatalog;
 use App\Console\Commands\SyncSapCustomerCoordinatesCommand;
+use App\Models\ApiRequestLog;
 use App\Models\User;
 use App\Models\VisitLocationSample;
 use Illuminate\Foundation\Inspiring;
@@ -54,4 +55,29 @@ Schedule::command('visits:prune-location-samples')
     ->dailyAt('02:30')
     ->timezone('Asia/Jakarta')
     ->name('prune-raw-visit-location-samples')
+    ->withoutOverlapping();
+
+Artisan::command('system:prune-api-request-logs', function () {
+    $cutoff = now('UTC')->subDays(30);
+    $deleted = 0;
+
+    do {
+        $ids = ApiRequestLog::query()
+            ->where('occurred_at', '<', $cutoff)
+            ->orderBy('id')
+            ->limit(1000)
+            ->pluck('id');
+
+        if ($ids->isNotEmpty()) {
+            $deleted += ApiRequestLog::query()->whereIn('id', $ids)->delete();
+        }
+    } while ($ids->isNotEmpty());
+
+    $this->info("Deleted {$deleted} API request log records older than 30 days.");
+})->purpose('Delete API request audit records older than 30 days');
+
+Schedule::command('system:prune-api-request-logs')
+    ->dailyAt('02:45')
+    ->timezone('Asia/Jakarta')
+    ->name('prune-api-request-logs')
     ->withoutOverlapping();

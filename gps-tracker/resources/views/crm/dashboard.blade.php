@@ -360,6 +360,39 @@
 
     .panel-body { padding: 16px; }
 
+    .dashboard-pagination {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 10px 16px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    .dashboard-pagination .crm-pagination { flex: 0 0 auto; padding: 0; }
+
+    .split .compact-summary-table {
+        width: 100%;
+        min-width: 0;
+        table-layout: fixed;
+    }
+
+    .split .compact-summary-table th:first-child,
+    .split .compact-summary-table td:first-child {
+        width: 72%;
+        overflow-wrap: anywhere;
+    }
+
+    .split .compact-summary-table th:last-child,
+    .split .compact-summary-table td:last-child {
+        width: 28%;
+        text-align: right;
+        white-space: nowrap;
+    }
+
     .risk-strip {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -775,7 +808,7 @@
                     <div class="panel">
                         <div class="panel-head">
                             <h3>Tren Harian</h3>
-                            <span class="badge">{{ count($dashboard['daily_trend']) }} hari</span>
+                            <span class="badge">{{ $fmt($dashboard['daily_trend']->total()) }} hari</span>
                         </div>
                         <div class="table-wrap">
                             <table>
@@ -789,7 +822,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @forelse ($dashboard['daily_trend']->take(10) as $day)
+                                    @forelse ($dashboard['daily_trend'] as $day)
                                         <tr>
                                             <td><strong>{{ $day['date'] }}</strong></td>
                                             <td>{{ $fmt($day['target_visits']) }}</td>
@@ -806,6 +839,7 @@
                                 </tbody>
                             </table>
                         </div>
+                        @include('crm.dashboard-pagination', ['paginator' => $dashboard['daily_trend'], 'label' => 'hari'])
                     </div>
                 </div>
             </section>
@@ -833,7 +867,7 @@
                 <div class="panel">
                     <div class="panel-head">
                         <h3>Daftar Exception Audit</h3>
-                        <span class="badge badge-medium">{{ count($dashboard['audit_exceptions']) }} temuan</span>
+                        <span class="badge badge-medium">{{ $fmt($dashboard['audit_exceptions']->total()) }} temuan</span>
                     </div>
                     <div class="table-wrap">
                         <table>
@@ -846,7 +880,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse ($dashboard['audit_exceptions']->take(25) as $exception)
+                                @forelse ($dashboard['audit_exceptions'] as $exception)
                                     <tr>
                                         <td>{{ $exception['date'] ?: '-' }}</td>
                                         <td>
@@ -869,6 +903,7 @@
                             </tbody>
                         </table>
                     </div>
+                    @include('crm.dashboard-pagination', ['paginator' => $dashboard['audit_exceptions'], 'label' => 'temuan'])
                 </div>
             </section>
 
@@ -878,7 +913,7 @@
                         <h2>Performa Cabang</h2>
                         <p>Bandingkan capaian target, volume visit, dan risiko audit antar cabang.</p>
                     </div>
-                    <span class="badge badge-info">{{ count($dashboard['branch_performance']) }} cabang</span>
+                    <span class="badge badge-info">{{ $fmt($dashboard['branch_performance']->total()) }} cabang</span>
                 </div>
 
                 <div class="panel">
@@ -921,6 +956,7 @@
                             </tbody>
                         </table>
                     </div>
+                    @include('crm.dashboard-pagination', ['paginator' => $dashboard['branch_performance'], 'label' => 'cabang'])
                 </div>
             </section>
 
@@ -930,7 +966,7 @@
                         <h2>Performa Sales</h2>
                         <p>Urutan sales ditampilkan dari risiko audit tertinggi agar manager cepat menentukan follow-up.</p>
                     </div>
-                    <span class="badge">{{ count($dashboard['sales_performance']) }} sales</span>
+                    <span class="badge">{{ $fmt($dashboard['sales_performance']->total()) }} sales</span>
                 </div>
 
                 <div class="panel">
@@ -974,6 +1010,7 @@
                             </tbody>
                         </table>
                     </div>
+                    @include('crm.dashboard-pagination', ['paginator' => $dashboard['sales_performance'], 'label' => 'sales'])
                 </div>
             </section>
 
@@ -984,7 +1021,7 @@
                         <p>Lihat customer yang paling sering dikunjungi dan kualitas aktivitas visit pada level toko.</p>
                     </div>
                     <a class="btn btn-primary" href="{{ route('crm.stores.index') }}">Master Toko</a>
-                    <span class="badge">{{ count($dashboard['store_analysis']) }} toko</span>
+                    <span class="badge">{{ $fmt($dashboard['store_analysis']->total()) }} toko</span>
                 </div>
 
                 <div class="panel">
@@ -1021,6 +1058,7 @@
                             </tbody>
                         </table>
                     </div>
+                    @include('crm.dashboard-pagination', ['paginator' => $dashboard['store_analysis'], 'label' => 'toko'])
                 </div>
             </section>
 
@@ -1030,7 +1068,7 @@
                         <h2>Data Kunjungan Lengkap</h2>
                         <p>Semua data visit yang tersimpan pada periode aktif: foto, koordinat, detail form, status audit, dan ping lokasi.</p>
                     </div>
-                    <span class="badge badge-info">{{ count($dashboard['visit_details']) }} visit</span>
+                    <span class="badge badge-info">{{ $fmt($dashboard['visit_details']->total()) }} visit</span>
                 </div>
 
                 <div class="summary-grid">
@@ -1049,7 +1087,7 @@
                             <span class="badge">{{ $fmt($overview['total_visits']) }} visit</span>
                         </div>
                         <div class="table-wrap">
-                            <table>
+                            <table class="compact-summary-table">
                                 <thead>
                                     <tr>
                                         <th>Hasil</th>
@@ -1074,7 +1112,7 @@
                             <span class="badge">{{ $fmt($dashboard['photo_summary']['total_photos']) }} foto</span>
                         </div>
                         <div class="table-wrap">
-                            <table>
+                            <table class="compact-summary-table">
                                 <thead>
                                     <tr>
                                         <th>Data</th>
@@ -1100,7 +1138,7 @@
                 <div class="panel" style="margin-top: 12px;">
                     <div class="panel-head">
                         <h3>Detail Visit dari Database</h3>
-                        <span class="badge">{{ count($dashboard['visit_details']) }} record</span>
+                        <span class="badge">{{ $fmt($dashboard['visit_details']->total()) }} record</span>
                     </div>
                     <div class="panel-body">
                         <div class="detail-stack">
@@ -1253,12 +1291,13 @@
                             @endforelse
                         </div>
                     </div>
+                    @include('crm.dashboard-pagination', ['paginator' => $dashboard['visit_details'], 'label' => 'visit'])
                 </div>
 
                 <div class="panel" style="margin-top: 12px;">
                     <div class="panel-head">
                         <h3>Ping Lokasi Terbaru</h3>
-                        <span class="badge">{{ count($dashboard['location_pings']) }} data ditampilkan</span>
+                        <span class="badge">{{ $fmt($dashboard['location_pings']->total()) }} data</span>
                     </div>
                     <div class="table-wrap">
                         <table>
@@ -1300,6 +1339,7 @@
                             </tbody>
                         </table>
                     </div>
+                    @include('crm.dashboard-pagination', ['paginator' => $dashboard['location_pings'], 'label' => 'ping lokasi'])
                 </div>
             </section>
 

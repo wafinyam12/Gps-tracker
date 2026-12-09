@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const { validateTargetRangeDraft, buildTargetRangePayload } = await import('../src/utils/targetRangePresentation.js').catch(() => ({}));
+const { validateTargetRangeDraft, buildTargetRangePayload, getDefaultDailyTarget } = await import('../src/utils/targetRangePresentation.js').catch(() => ({}));
 
 const sales = [{ id: 4, name: 'Sales A' }, { id: 7, name: 'Sales B' }];
 const base = {
@@ -34,11 +34,23 @@ test('selected mode needs a Sales and must use an eligible ID', () => {
   assert.ok(validateTargetRangeDraft?.({ ...base, userIds: [99] }, sales)?.errors?.userIds);
 });
 
-test('targets outside 1 to 100 and malformed dates are rejected', () => {
-  assert.ok(validateTargetRangeDraft?.({ ...base, targetVisits: '0' }, sales)?.errors?.targetVisits);
+test('targets outside 0 to 100 and malformed dates are rejected', () => {
+  assert.ok(validateTargetRangeDraft?.({ ...base, targetVisits: '-1' }, sales)?.errors?.targetVisits);
+  assert.ok(validateTargetRangeDraft?.({ ...base, targetVisits: '' }, sales)?.errors?.targetVisits);
   assert.ok(validateTargetRangeDraft?.({ ...base, targetVisits: '101' }, sales)?.errors?.targetVisits);
   assert.ok(validateTargetRangeDraft?.({ ...base, targetVisits: '1.5' }, sales)?.errors?.targetVisits);
   assert.ok(validateTargetRangeDraft?.({ ...base, dateFrom: '2026-02-30' }, sales)?.errors?.dateFrom);
+});
+
+test('default target follows the selected calendar date with Sunday as a day off', () => {
+  const dates = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  assert.deepEqual(dates.map((date) => getDefaultDailyTarget?.(date)), [7, 7, 7, 7, 7, 2, 0]);
+});
+
+test('a zero target for a day off is valid and preserved in the request payload', () => {
+  const draft = { ...base, dateFrom: '2026-12-13', dateTo: '2026-12-13', targetVisits: '0' };
+  assert.deepEqual(validateTargetRangeDraft(draft, sales).errors, {});
+  assert.equal(buildTargetRangePayload(draft).target_visits, 0);
 });
 
 test('request payload uses only approved fields and omits team ID', () => {

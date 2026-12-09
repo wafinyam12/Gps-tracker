@@ -7,6 +7,13 @@ use Illuminate\Validation\Rule;
 
 class UserRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('username'))) {
+            $this->merge(['username' => strtolower(trim($this->input('username')))]);
+        }
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->hasAnyRole(['admin', 'superadmin']) === true;

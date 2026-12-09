@@ -100,7 +100,7 @@ class OutstandingReceivableService
         ];
     }
 
-    public function customers(?User $user): Collection
+    public function customers(?User $user, bool $forceRefresh = false): Collection
     {
         $dbSap = $this->normalizeText($user?->sapDatabase());
         $slpCode = $this->normalizeText($user?->sapSalesCode());
@@ -109,12 +109,12 @@ class OutstandingReceivableService
             return collect();
         }
 
-        return $this->fetchCustomerRows($dbSap, $slpCode)
+        return $this->fetchCustomerRows($dbSap, $slpCode, $forceRefresh)
             ->map(fn (array $customer) => $this->normalizeCustomer($customer))
             ->values();
     }
 
-    private function fetchCustomerRows(string $dbSap, string $slpCode): Collection
+    private function fetchCustomerRows(string $dbSap, string $slpCode, bool $forceRefresh = false): Collection
     {
         $cacheKey = 'sap:outstanding-receivable:' . self::CACHE_VERSION . ':' . sha1(
             $this->buildEndpoint($dbSap, $slpCode)
@@ -122,7 +122,7 @@ class OutstandingReceivableService
         $ttlMinutes = max(1, (int) config('sap.outstanding_receivable_cache_minutes', 10));
         $timeout = max(1, (int) config('sap.outstanding_receivable_timeout', 15));
 
-        return Cache::remember($cacheKey, now()->addMinutes($ttlMinutes), function () use ($dbSap, $slpCode, $timeout) {
+        $fetch = function () use ($dbSap, $slpCode, $timeout) {
             $response = Http::acceptJson()
                 ->timeout($timeout)
                 ->retry(2, 250)
@@ -145,25 +145,54 @@ class OutstandingReceivableService
                 throw new \RuntimeException($message);
             }
 
-            return $this->normalizeCustomerRows(data_get($payload, 'data', []));
-        });
+            if (! array_key_exists('data', $payload)) {
+                throw new \RuntimeException('SAP API response is missing customer data.');
+            }
+
+            // Associative decoding collapses both JSON {} and [] into PHP [].
+            // Accept a JSON object only when it is an actual single customer.
+            $wireData = $response->object()->data ?? null;
+            if (is_object($wireData) && ! $this->isCustomerRow((array) $wireData)) {
+                throw new \RuntimeException('SAP API returned an unsupported customer object.');
+            }
+
+            return $this->normalizeCustomerRows($payload['data']);
+        };
+
+        if ($forceRefresh) {
+            $rows = $fetch();
+            Cache::put($cacheKey, $rows, now()->addMinutes($ttlMinutes));
+
+            return $rows;
+        }
+
+        return Cache::remember($cacheKey, now()->addMinutes($ttlMinutes), $fetch);
     }
 
     private function normalizeCustomerRows(mixed $rows): Collection
     {
-        if (! is_array($rows) || $rows === []) {
+        if (! is_array($rows)) {
+            throw new \RuntimeException('SAP API returned invalid customer data.');
+        }
+
+        if ($rows === []) {
             return collect();
         }
 
-        if (array_is_list($rows)) {
-            return collect($rows)
-                ->filter(fn ($row) => is_array($row))
-                ->values();
+        if (! array_is_list($rows)) {
+            if (! $this->isCustomerRow($rows)) {
+                throw new \RuntimeException('SAP API returned an unsupported customer data format.');
+            }
+            $rows = [$rows];
         }
 
-        return $this->isCustomerRow($rows)
-            ? collect([$rows])
-            : collect();
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! filled($this->extractCardCode($row))) {
+                throw new \RuntimeException('SAP API returned a customer without a valid CardCode.');
+            }
+        }
+
+        return collect($rows)->values();
     }
 
     private function normalizeCustomer(array $customer): array

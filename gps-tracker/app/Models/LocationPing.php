@@ -13,6 +13,7 @@ class LocationPing extends Model
     protected $fillable = [
         'user_id', 'location', 'accuracy', 'speed',
         'bearing', 'battery', 'is_moving', 'is_mock_location', 'recorded_at',
+        'client_uuid', 'integrity_reason',
     ];
 
     protected $casts = [

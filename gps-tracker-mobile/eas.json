@@ -4,31 +4,15 @@
     "appVersionSource": "local"
   },
   "build": {
-    "staging": {
-      "distribution": "internal",
-      "environment": "preview",
-      "android": {
-        "buildType": "apk"
-      },
-      "channel": "staging"
-    },
-    "preview": {
-      "distribution": "internal",
-      "android": {
-        "buildType": "apk"
-      },
-      "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://crm-sales.utomo-dev.xyz/api/v1",
-        "EXPO_PUBLIC_OSM_TILE_URL": "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      },
-      "channel": "preview"
-    },
     "production": {
+      "distribution": "internal",
+      "environment": "production",
       "android": {
-        "buildType": "app-bundle"
+        "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://crm-sales.utomo-dev.xyz/api/v1",
+        "APP_VARIANT": "production",
+        "EXPO_PUBLIC_API_BASE_URL": "https://crm.juraganatap.com/api/v1",
         "EXPO_PUBLIC_OSM_TILE_URL": "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       },
       "channel": "production"

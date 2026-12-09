@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use MatanYadaev\EloquentSpatial\Traits\HasSpatial;
 use MatanYadaev\EloquentSpatial\Objects\Point;
@@ -64,6 +65,38 @@ class VisitLog extends Model
         'checkout_at'       => 'datetime',
         'samples_finalized_at' => 'datetime',
     ];
+
+    /**
+     * Visit timestamps are stored as Jakarta local time, independently of the
+     * application timezone. Normalize incoming instants and interpret stored
+     * values in WIB so persistence and API responses agree on the same instant.
+     */
+    public function getCheckinAtAttribute($value): ?Carbon
+    {
+        return $value === null ? null : Carbon::parse($value, 'Asia/Jakarta');
+    }
+
+    public function getCheckoutAtAttribute($value): ?Carbon
+    {
+        return $value === null ? null : Carbon::parse($value, 'Asia/Jakarta');
+    }
+
+    public function setCheckinAtAttribute($value): void
+    {
+        $this->attributes['checkin_at'] = $this->visitTimestampForStorage($value);
+    }
+
+    public function setCheckoutAtAttribute($value): void
+    {
+        $this->attributes['checkout_at'] = $this->visitTimestampForStorage($value);
+    }
+
+    private function visitTimestampForStorage($value): ?string
+    {
+        return $value === null ? null : $this->fromDateTime(
+            Carbon::parse($value, 'Asia/Jakarta')->setTimezone('Asia/Jakarta'),
+        );
+    }
 
     public function user()
     {

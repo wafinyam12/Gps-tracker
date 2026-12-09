@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MatanYadaev\EloquentSpatial\Objects\Point;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -147,7 +148,7 @@ class TargetRangeApiTest extends TestCase
 
         $this->postJson('/api/v1/target/range-set', [...$payload, 'date_from' => '2026-11-18', 'date_to' => '2026-11-17'])->assertUnprocessable();
         $this->postJson('/api/v1/target/range-set', [...$payload, 'date_from' => '2026-11-01', 'date_to' => '2026-12-02'])->assertUnprocessable();
-        $this->postJson('/api/v1/target/range-set', [...$payload, 'date_from' => '2026-11-17', 'date_to' => '2026-11-17', 'target_visits' => 0])->assertUnprocessable();
+        $this->postJson('/api/v1/target/range-set', [...$payload, 'date_from' => '2026-11-17', 'date_to' => '2026-11-17', 'target_visits' => -1])->assertUnprocessable();
         $this->postJson('/api/v1/target/range-set', [...$payload, 'date_from' => '2026-11-17', 'date_to' => '2026-11-17', 'user_ids' => []])->assertUnprocessable();
         $this->assertDatabaseCount('daily_targets', 0);
     }
@@ -195,5 +196,39 @@ class TargetRangeApiTest extends TestCase
             'date_from' => '2026-11-01', 'date_to' => '2026-12-01', 'target_visits' => 5,
         ])->assertStatus(201)->assertJsonPath('data.days_count', 31);
         $this->assertSame(31, DB::table('daily_targets')->where('user_id', $sales->id)->count());
+    }
+
+    public static function dayOffEndpoints(): array
+    {
+        return [
+            'single target' => ['set', 'spv'],
+            'bulk target' => ['bulk-set', 'admin'],
+            'target range' => ['range-set', 'spv'],
+        ];
+    }
+
+    #[DataProvider('dayOffEndpoints')]
+    public function test_target_endpoint_accepts_zero_for_a_day_off(string $endpoint, string $role): void
+    {
+        $branch = $this->branch('OFF-01');
+        $actor = $this->account($role, $branch);
+        $sales = $this->account('sales', $branch);
+        $this->authenticate($actor);
+
+        $payload = match ($endpoint) {
+            'set' => ['user_id' => $sales->id, 'target_date' => '2026-12-13'],
+            'bulk-set' => ['user_ids' => [$sales->id], 'target_date' => '2026-12-13'],
+            'range-set' => [
+                'selection' => 'selected', 'user_ids' => [$sales->id],
+                'date_from' => '2026-12-13', 'date_to' => '2026-12-13',
+            ],
+        };
+
+        $this->postJson('/api/v1/target/'.$endpoint, [...$payload, 'target_visits' => 0])->assertStatus(201);
+        $this->assertDatabaseHas('daily_targets', [
+            'user_id' => $sales->id, 'target_date' => '2026-12-13',
+            'target_visits' => 0, 'set_by' => $actor->id,
+        ]);
+        $this->assertDatabaseCount('daily_targets', 1);
     }
 }

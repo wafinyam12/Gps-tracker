@@ -5,6 +5,7 @@ import { createVisitSampleQueue, visitTrackingOptions } from '../src/utils/visit
 const makeQueue = () => {
   const values = new Map();
   const sent = [];
+  const attempts = [];
   let fail = false;
   let mappedId = null;
   let nextUuid = 0;
@@ -18,11 +19,12 @@ const makeQueue = () => {
     createUuid: () => `12345678-1234-4123-8123-${String(++nextUuid).padStart(12, '0')}`,
     resolveVisitId: async () => mappedId,
     send: async (id, payload) => {
-      if (fail) throw new Error('network failed');
+      attempts.push({ id, payload });
+      if (fail) throw (fail instanceof Error ? fail : new Error('network failed'));
       sent.push({ id, payload });
     },
   });
-  return { queue, values, sent, setFail: (value) => { fail = value; }, setMappedId: (id) => { mappedId = id; } };
+  return { queue, values, sent, attempts, setFail: (value) => { fail = value; }, setMappedId: (id) => { mappedId = id; } };
 };
 
 const point = (minute) => ({
@@ -31,9 +33,9 @@ const point = (minute) => ({
   mocked: false,
 });
 
-test('visit mode requests one-minute high accuracy; general mode requests five-minute balanced', () => {
+test('visit sampling stays high accuracy; general observations use balanced accuracy independently of uploads', () => {
   assert.deepEqual(visitTrackingOptions(true), { accuracy: 'high', timeInterval: 60000, distanceInterval: 0 });
-  assert.deepEqual(visitTrackingOptions(false), { accuracy: 'balanced', timeInterval: 300000, distanceInterval: 50 });
+  assert.deepEqual(visitTrackingOptions(false), { accuracy: 'balanced', timeInterval: 60000, distanceInterval: 0 });
 });
 
 test('sample is saved before send, survives network failure, and final batch replays once', async () => {
@@ -56,6 +58,40 @@ test('sample is saved before send, survives network failure, and final batch rep
   assert.equal(sent[0].payload.final_batch, true);
   await queue.flush('7', true);
   assert.equal(sent.length, 1);
+});
+
+test('missing server visit stops repeated upload while retaining its GPS samples', async () => {
+  const { queue, values, attempts, setFail } = makeQueue();
+  await queue.begin('7', { serverVisitId: 55, startedAt: new Date(point(0).timestamp).toISOString() });
+  for (let minute = 0; minute < 5; minute++) await queue.capture('7', point(minute));
+
+  const missingVisit = Object.assign(new Error('Visit not found'), { response: { status: 404 } });
+  setFail(missingVisit);
+  await assert.rejects(queue.flush('7'), (error) => error === missingVisit);
+
+  const saved = JSON.parse(values.get('visit_samples:7'));
+  assert.equal(saved[0].status, 'blocked');
+  assert.equal(saved[0].samples.length, 5);
+  assert.equal(await queue.activeVisit('7'), null);
+  assert.equal(await queue.capture('7', point(6)), false);
+
+  await queue.flush('7');
+  assert.equal(attempts.length, 1);
+});
+
+test('a new server visit may reuse an ID from a blocked visit', async () => {
+  const { queue, sent, setFail } = makeQueue();
+  await queue.begin('7', { serverVisitId: 55, startedAt: new Date(point(0).timestamp).toISOString() });
+  for (let minute = 0; minute < 5; minute++) await queue.capture('7', point(minute));
+  setFail(Object.assign(new Error('Visit not found'), { response: { status: 404 } }));
+  await assert.rejects(queue.flush('7'));
+
+  setFail(false);
+  await queue.begin('7', { serverVisitId: 55, startedAt: new Date(point(10).timestamp).toISOString() });
+  for (let minute = 10; minute < 15; minute++) await queue.capture('7', point(minute));
+  await queue.flush('7');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].payload.samples.length, 5);
 });
 
 test('offline local visit waits for server mapping and different user cannot flush it', async () => {

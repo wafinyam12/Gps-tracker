@@ -116,7 +116,7 @@ class DailyTargetController extends Controller
         $request->validate([
             'user_id'       => 'required|exists:users,id',
             'target_date'   => 'required|date_format:Y-m-d',
-            'target_visits' => 'required|integer|min:1|max:100',
+            'target_visits' => 'required|integer|min:0|max:100',
         ]);
 
         $targetUser = User::findOrFail($request->user_id);
@@ -165,7 +165,7 @@ class DailyTargetController extends Controller
             'user_ids.*' => 'exclude_unless:selection,selected|integer|distinct|min:1',
             'date_from' => 'required|date_format:Y-m-d',
             'date_to' => 'required|date_format:Y-m-d|after_or_equal:date_from',
-            'target_visits' => 'required|integer|min:1|max:100',
+            'target_visits' => 'required|integer|min:0|max:100',
         ]);
 
         $start = CarbonImmutable::parse($validated['date_from'], self::LOCAL_TIMEZONE);
@@ -224,7 +224,7 @@ class DailyTargetController extends Controller
     {
         $request->validate([
             'target_date'   => 'required|date_format:Y-m-d',
-            'target_visits' => 'required|integer|min:1|max:100',
+            'target_visits' => 'required|integer|min:0|max:100',
             'user_ids'      => 'required|array|min:1',
             'user_ids.*'    => 'required|exists:users,id',
         ]);

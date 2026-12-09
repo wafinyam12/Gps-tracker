@@ -11,6 +11,7 @@ class SanitizeInput
     private array $except = [
         'password',
         'password_confirmation',
+        'udportal_password',
         'latitude',
         'longitude',
     ];

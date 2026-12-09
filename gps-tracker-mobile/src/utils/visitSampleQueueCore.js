@@ -33,7 +33,7 @@ const toSample = (location, createUuid) => {
 
 export const visitTrackingOptions = (active) => active
   ? { accuracy: 'high', timeInterval: 60000, distanceInterval: 0 }
-  : { accuracy: 'balanced', timeInterval: 300000, distanceInterval: 50 };
+  : { accuracy: 'balanced', timeInterval: 60000, distanceInterval: 0 };
 
 export const createVisitSampleQueue = ({ storage, send, resolveVisitId, createUuid }) => {
   let mutation = Promise.resolve();
@@ -60,8 +60,12 @@ export const createVisitSampleQueue = ({ storage, send, resolveVisitId, createUu
 
     begin: (ownerId, identity) => serial(async () => {
       if (!identity?.serverVisitId && !identity?.localVisitId) throw new Error('ID kunjungan belum tersedia.');
-      const state = { ...identity, key: visitKey(identity) };
       const records = await readJson(storage, samplesKey(ownerId), []);
+      const baseKey = visitKey(identity);
+      const key = records.some((item) => item.key === baseKey && item.status === 'blocked')
+        ? `${baseKey}:${identity.startedAt || createUuid()}`
+        : baseKey;
+      const state = { ...identity, key };
       if (!records.some((item) => item.key === state.key)) {
         records.push({ ...state, samples: [], finalRequested: false });
         await storage.setItem(samplesKey(ownerId), JSON.stringify(records));
@@ -105,13 +109,25 @@ export const createVisitSampleQueue = ({ storage, send, resolveVisitId, createUu
       const records = await readJson(storage, samplesKey(ownerId), []);
       let sent = 0;
       for (const record of [...records]) {
+        if (record.status === 'blocked') continue;
         const serverVisitId = record.serverVisitId || await resolveVisitId(record.localVisitId, ownerId);
         if (!serverVisitId) continue;
         while (record.samples.length >= 5 || (force && record.samples.length > 0)
           || (record.finalRequested && record.samples.length >= 0)) {
           const batch = record.samples.slice(0, 100);
           const finalBatch = record.finalRequested && record.samples.length <= 100;
-          await send(serverVisitId, { samples: batch, final_batch: finalBatch }, ownerId);
+          try {
+            await send(serverVisitId, { samples: batch, final_batch: finalBatch }, ownerId);
+          } catch (error) {
+            if (error?.response?.status === 404) {
+              record.status = 'blocked';
+              record.lastError = 'Visit tidak ditemukan di server ini. Sampel GPS tetap tersimpan di perangkat.';
+              await storage.setItem(samplesKey(ownerId), JSON.stringify(records));
+              const active = await readJson(storage, stateKey(ownerId), null);
+              if (active?.key === record.key) await storage.removeItem(stateKey(ownerId));
+            }
+            throw error;
+          }
           record.samples.splice(0, batch.length);
           sent += batch.length;
           if (finalBatch) {

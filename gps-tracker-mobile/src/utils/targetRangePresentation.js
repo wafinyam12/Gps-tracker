@@ -16,6 +16,13 @@ export const formatLocalDate = (date) => {
   return `${year}-${month}-${day}`;
 };
 
+export const getDefaultDailyTarget = (date) => {
+  const timestamp = utcDay(date);
+  if (timestamp === null) return 7;
+  const weekday = new Date(timestamp).getUTCDay();
+  return weekday === 0 ? 0 : weekday === 6 ? 2 : 7;
+};
+
 export const validateTargetRangeDraft = (draft, eligibleSales = []) => {
   const errors = {};
   const from = utcDay(draft.dateFrom);
@@ -31,8 +38,8 @@ export const validateTargetRangeDraft = (draft, eligibleSales = []) => {
   }
 
   const target = String(draft.targetVisits ?? '').trim();
-  if (!/^\d+$/.test(target) || Number(target) < 1 || Number(target) > 100) {
-    errors.targetVisits = 'Isi target dari 1 sampai 100 kunjungan.';
+  if (!/^\d+$/.test(target) || Number(target) > 100) {
+    errors.targetVisits = 'Isi target dari 0 sampai 100 kunjungan. Gunakan 0 untuk hari libur.';
   }
 
   const allowedIds = new Set(eligibleSales.map((item) => Number(item.id)));

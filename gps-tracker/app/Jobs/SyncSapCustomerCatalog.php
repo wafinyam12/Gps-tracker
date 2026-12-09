@@ -15,18 +15,34 @@ class SyncSapCustomerCatalog implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $uniqueFor = 900;
+    // A bounded pending window also allows recovery after an abandoned dispatch.
+    public int $uniqueFor = 86400;
+
+    // Null is the legacy default when old serialized jobs omit this property.
+    public ?string $uniqueKeyVersion = null;
+
+    public int $tries = 3;
+
+    public int $timeout = 60;
+
+    public function backoff(): array
+    {
+        return [60, 180, 600];
+    }
 
     public function __construct(
         public readonly int $userId,
         public readonly int $teamId,
         public readonly string $slpCode,
     ) {
+        $this->uniqueKeyVersion = 'catalog-v2';
     }
 
     public function uniqueId(): string
     {
-        return $this->teamId.'|'.$this->slpCode;
+        $prefix = $this->uniqueKeyVersion ? $this->uniqueKeyVersion.'|' : '';
+
+        return $prefix.$this->teamId.'|'.$this->slpCode;
     }
 
     public function handle(StoreCatalogSyncService $catalog): void
@@ -39,11 +55,12 @@ class SyncSapCustomerCatalog implements ShouldQueue, ShouldBeUnique
         // branch or receives a different SAP sales code.
         if (! $user
             || ! $user->is_active
+            || ! $user->hasAnyRole(['sales', 'spv'])
             || (int) $user->team_id !== $this->teamId
             || (string) $user->sapSalesCode() !== $this->slpCode) {
             return;
         }
 
-        $catalog->sync(false, $user, true);
+        $catalog->refreshQueued($user);
     }
 }

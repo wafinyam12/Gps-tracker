@@ -104,6 +104,35 @@
             margin-top: 2px;
         }
 
+        .crm-nav {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-right: auto;
+        }
+
+        .crm-nav a {
+            min-height: 38px;
+            display: inline-flex;
+            align-items: center;
+            border-radius: 7px;
+            padding: 8px 10px;
+            color: var(--text-soft);
+            font-size: 13px;
+            font-weight: 650;
+        }
+
+        .crm-nav a:hover,
+        .crm-nav a[aria-current="page"] {
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+
+        .crm-nav a:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
+        }
+
         .userbar {
             display: flex;
             align-items: center;
@@ -184,6 +213,59 @@
 
         .table-wrap { overflow-x: auto; }
 
+        .crm-pagination {
+            display: flex;
+            justify-content: flex-end;
+            padding: 14px;
+        }
+
+        .pagination-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .pagination-link,
+        .pagination-ellipsis {
+            min-width: 36px;
+            height: 36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 9px;
+            border: 1px solid var(--line-strong);
+            border-radius: 7px;
+            background: var(--surface-2);
+            color: var(--text-soft);
+            font-size: 13px;
+            line-height: 1;
+        }
+
+        a.pagination-link:hover,
+        .pagination-link[aria-current="page"] {
+            border-color: var(--primary-strong);
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+
+        .pagination-link[aria-disabled="true"] {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        .pagination-link:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
+        }
+
+        .pagination-ellipsis {
+            min-width: 24px;
+            padding: 0 2px;
+            border-color: transparent;
+            background: transparent;
+        }
+
         table {
             width: 100%;
             border-collapse: collapse;
@@ -226,6 +308,12 @@
                 flex-direction: column;
             }
 
+            .crm-nav {
+                width: 100%;
+                margin: 0;
+                flex-wrap: wrap;
+            }
+
             .userbar {
                 width: 100%;
                 justify-content: space-between;
@@ -246,8 +334,17 @@
                     </div>
                 </a>
                 @auth
+                    @if (auth()->user()->hasAnyRole(['admin', 'superadmin']))
+                        <nav class="crm-nav" aria-label="Navigasi CRM">
+                            <a href="{{ route('crm.users.index') }}" @if (request()->routeIs('crm.users.*')) aria-current="page" @endif>Manajemen User</a>
+                            <a href="{{ route('crm.branches.index') }}" @if (request()->routeIs('crm.branches.*')) aria-current="page" @endif>Manajemen Cabang</a>
+                        </nav>
+                    @endif
                     <div class="userbar">
                         <span>{{ auth()->user()->name }} - {{ auth()->user()->roles->first()?->name ?? 'user' }}</span>
+                        @if (auth()->user()->hasRole('superadmin'))
+                            <a class="btn" href="{{ route('crm.system.index') }}">Audit API & Health</a>
+                        @endif
                         <form method="POST" action="{{ route('crm.logout') }}">
                             @csrf
                             <button class="logout-btn" type="submit">Logout</button>

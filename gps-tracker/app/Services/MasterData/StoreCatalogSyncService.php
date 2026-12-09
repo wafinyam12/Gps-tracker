@@ -4,8 +4,11 @@ namespace App\Services\MasterData;
 
 use App\Jobs\SyncSapCustomerCatalog;
 use App\Models\Store;
+use App\Models\Team;
 use App\Models\User;
 use App\Services\Sap\OutstandingReceivableService;
+use Carbon\Carbon;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Collection;
@@ -15,7 +18,9 @@ use Throwable;
 
 class StoreCatalogSyncService
 {
-    private const CACHE_PREFIX = 'store-catalog:v3';
+    private const CACHE_PREFIX = 'store-catalog:v4';
+    private const QUEUED_SYNC_INTERVAL_SECONDS = 600;
+    private const MANUAL_REFRESH_COOLDOWN_SECONDS = 60;
     private const DEFAULT_GEOFENCE_RADIUS_METERS = 50;
     private const MAX_GEOFENCE_RADIUS_METERS = 50;
 
@@ -133,47 +138,90 @@ class StoreCatalogSyncService
         $this->sync($onlyActive, $user, true);
     }
 
+    public function refreshQueued(User $user): void
+    {
+        if (! $this->hasSapCredentials($user)) {
+            return;
+        }
+
+        try {
+            $this->refreshCatalog($user, false, skipRecent: true);
+        } catch (Throwable $throwable) {
+            $this->recordFailure($user, $throwable);
+            throw $throwable;
+        }
+    }
+
+    public function syncStatus(?User $user): array
+    {
+        $identity = $this->resolveCatalogIdentity($user);
+
+        return [
+            'status' => Cache::has(self::CACHE_PREFIX.':failed:'.$identity)
+                ? 'failed'
+                : ($this->hasFreshCatalog($identity) ? 'success' : 'cached'),
+            'last_synced_at' => Cache::get($this->lastSuccessKey($identity)),
+        ];
+    }
+
+    public function refreshForUser(?User $user): array
+    {
+        if (! $this->hasSapCredentials($user)) {
+            return [...$this->syncStatus($user), 'status' => 'unavailable',
+                'message' => 'Daftar customer cabang diperbarui otomatis melalui akun Sales.'];
+        }
+
+        try {
+            $result = $this->refreshCatalog($user, true, manual: true);
+
+            return [...$this->syncStatus($user), 'status' => $result,
+                'message' => $result === 'cooldown'
+                    ? 'Daftar terakhir ditampilkan. Tunggu sebentar sebelum sinkronisasi SAP berikutnya.'
+                    : null];
+        } catch (LockTimeoutException) {
+            return [...$this->syncStatus($user), 'status' => 'busy',
+                'message' => 'Pembaruan customer sedang berjalan. Daftar terakhir ditampilkan; coba lagi sebentar.'];
+        } catch (Throwable $throwable) {
+            $this->recordFailure($user, $throwable);
+
+            return [...$this->syncStatus($user), 'status' => 'failed',
+                'message' => 'Pembaruan SAP belum berhasil. Daftar customer terakhir tetap ditampilkan.'];
+        }
+    }
+
     public function ensureCatalog(bool $onlyActive = false, ?User $user = null, bool $force = false): void
     {
-        // AMs share their branch Sales catalogs and may also own one SAP code.
-        if ($this->isAreaManager($user)) {
-            if (! $this->hasSapCredentials($user)) {
-                return;
-            }
-
-            $identity = $this->resolveCatalogIdentity($user);
-            $ownRows = Store::query()
-                ->where('master_source', 'sap_outstanding_receivable')
-                ->where('team_id', (int) $user->team_id)
-                ->where('sap_slp_code', $this->sapSalesCode($user))
-                ->exists();
-
-            if (! $force && $this->hasFreshCatalog($identity)) {
-                return;
-            }
-
-            if (! $force && $ownRows) {
-                $this->scheduleWarmup($user, $onlyActive);
-                return;
-            }
-
-            $this->refreshCatalog($user, $onlyActive);
+        // AMs share branch Sales catalogs and may additionally own a SAP code.
+        if ($this->isAreaManager($user) && ! $this->hasSapCredentials($user)) {
             return;
         }
 
         $identity = $this->resolveCatalogIdentity($user);
 
-        if (! $force && $this->hasFreshCatalog($identity) && $this->hasCatalogRows($user)) {
+        if (! $force && $this->hasFreshCatalog($identity)) {
             return;
         }
 
-        if (! $force && $this->hasCatalogRows($user)) {
+        $hasRows = $this->isAreaManager($user)
+            ? Store::query()->where('master_source', 'sap_outstanding_receivable')
+                ->where('team_id', (int) $user->team_id)
+                ->where('sap_slp_code', $this->sapSalesCode($user))->exists()
+            : $this->hasCatalogRows($user);
+
+        if (! $force && $hasRows) {
             $this->scheduleWarmup($user, $onlyActive);
 
             return;
         }
 
-        $this->refreshCatalog($user, $onlyActive);
+        try {
+            $this->refreshCatalog($user, $onlyActive);
+        } catch (Throwable $throwable) {
+            $this->recordFailure($user, $throwable);
+            if ($force) {
+                throw $throwable;
+            }
+        }
     }
 
     private function scheduleWarmup(?User $user, bool $onlyActive): void
@@ -222,51 +270,40 @@ class StoreCatalogSyncService
     private function resolveSourceData(?User $user): array
     {
         if ($this->hasSapCredentials($user)) {
-            try {
-                $partners = $this->outstandingReceivableService->customers($user)
-                    ->map(fn (array $customer) => $this->mapSapCustomerToStorePartner($customer))
-                    ->filter(fn (array $partner) => filled($partner['external_bp_code'] ?? null))
-                    ->unique('external_bp_code')
-                    ->values();
+            // Outstanding-detail caches must never restore an old Sales assignment.
+            $partners = $this->outstandingReceivableService->customers($user, true)
+                ->map(fn (array $customer) => $this->mapSapCustomerToStorePartner($customer))
+                ->filter(fn (array $partner) => filled($partner['external_bp_code'] ?? null))
+                ->unique('external_bp_code')
+                ->values();
 
-                return [
-                    'source' => 'sap_outstanding_receivable',
-                    'partners' => $partners,
-                    'should_reconcile' => true,
-                ];
-            } catch (Throwable $throwable) {
-                Log::warning('Failed to sync SAP store catalog', [
-                    'user_id' => $user?->id,
-                    'db_sap' => $user?->sapDatabase(),
-                    'slp_code' => $user?->sapSalesCode(),
-                    'error' => $throwable->getMessage(),
-                ]);
-
-                return [
-                    'source' => 'sap_outstanding_receivable',
-                    'partners' => collect(),
-                    'should_reconcile' => false,
-                ];
-            }
+            return ['source' => 'sap_outstanding_receivable', 'partners' => $partners];
         }
 
         return [
             'source' => 'sap_dummy',
             'partners' => $this->fallbackProvider->all(),
-            'should_reconcile' => true,
         ];
     }
 
-    private function refreshCatalog(?User $user, bool $onlyActive): Collection
+    private function refreshCatalog(?User $user, bool $onlyActive, bool $skipRecent = false, bool $manual = false): string
     {
-        $now = now('Asia/Jakarta');
-        $identity = $this->resolveCatalogIdentity($user);
-        $resolved = $this->resolveSourceData($user);
-        $source = $resolved['source'];
-        $partners = $resolved['partners'];
-        $shouldReconcile = $resolved['should_reconcile'];
+        $refresh = function () use ($user, $skipRecent, $manual): string {
+            $identity = $this->resolveCatalogIdentity($user);
+            $lastSuccess = Cache::get($this->lastSuccessKey($identity));
+            if ($skipRecent && $lastSuccess
+                && Carbon::parse($lastSuccess)->greaterThan(now()->subSeconds(self::QUEUED_SYNC_INTERVAL_SECONDS))) {
+                $this->clearWarmupPending($identity);
+                return 'recent';
+            }
+            if ($manual && Cache::has(self::CACHE_PREFIX.':manual:'.$identity)) {
+                return 'cooldown';
+            }
 
-        if ($shouldReconcile) {
+            $resolved = $this->resolveSourceData($user);
+            $now = now('Asia/Jakarta');
+            $source = $resolved['source'];
+            $partners = $resolved['partners'];
             $teamId = $this->hasSapCredentials($user) ? (int) $user->team_id : null;
             $salesCode = $this->hasSapCredentials($user) ? $this->sapSalesCode($user) : null;
 
@@ -283,12 +320,47 @@ class StoreCatalogSyncService
 
                 $this->deactivateMissingStores($source, $syncedCodes, $now, $teamId, $salesCode);
             });
+            DB::afterCommit(function () use ($identity, $manual): void {
+                $this->markCatalogFresh($identity);
+                if ($manual) {
+                    Cache::put(self::CACHE_PREFIX.':manual:'.$identity, true, now()->addSeconds(self::MANUAL_REFRESH_COOLDOWN_SECONDS));
+                }
+                $this->clearWarmupPending($identity);
+            });
+            return 'success';
+        };
+
+        if (! $this->hasSapCredentials($user)) {
+            return $refresh();
         }
 
-        $this->markCatalogFresh($identity);
-        $this->clearWarmupPending($identity);
+        // Different Sales in the same branch can own the same CardCode at different times.
+        // Hold this lock across both the SAP read and the database transaction.
+        $branchKey = self::CACHE_PREFIX.':branch:'.sha1($user->team_id.'|'.$user->sapDatabase());
+        return Cache::lock($branchKey, 120)->block(3, function () use ($user, $refresh): string {
+            // The SQL lock survives a cache lease expiry and is held until commit.
+            return DB::transaction(function () use ($user, $refresh): string {
+                Team::query()->whereKey($user->team_id)->lockForUpdate()->firstOrFail();
 
-        return $this->queryStores($user, $onlyActive);
+                return $refresh();
+            });
+        });
+    }
+
+    private function recordFailure(?User $user, Throwable $throwable): void
+    {
+        $identity = $this->resolveCatalogIdentity($user);
+        Cache::put(self::CACHE_PREFIX.':failed:'.$identity, true, now()->addMinutes(10));
+        $this->clearWarmupPending($identity);
+        Log::warning('Failed to sync SAP store catalog', [
+            'user_id' => $user?->id, 'db_sap' => $user?->sapDatabase(),
+            'slp_code' => $user?->sapSalesCode(), 'error' => $throwable->getMessage(),
+        ]);
+    }
+
+    private function lastSuccessKey(string $identity): string
+    {
+        return self::CACHE_PREFIX.':success:'.$identity;
     }
 
     private function queryStores(?User $user, bool $onlyActive): Collection
@@ -348,6 +420,8 @@ class StoreCatalogSyncService
     {
         $ttl = max(1, (int) config('sap.store_catalog_refresh_minutes', 15));
         Cache::put($this->freshCatalogKey($identity), now('Asia/Jakarta')->toISOString(), now()->addMinutes($ttl));
+        Cache::put($this->lastSuccessKey($identity), now('Asia/Jakarta')->toISOString(), now()->addDay());
+        Cache::forget(self::CACHE_PREFIX.':failed:'.$identity);
     }
 
     private function mapSapCustomerToStorePartner(array $customer): array

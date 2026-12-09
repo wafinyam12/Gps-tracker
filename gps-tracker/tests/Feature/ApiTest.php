@@ -392,6 +392,7 @@ class ApiTest extends TestCase
     /** @test */
     public function it_audits_mock_location_ping_without_trusting_it()
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-09T02:00:00Z'));
         Sanctum::actingAs($this->salesUser);
 
         $trustedResponse = $this->postJson('/api/v1/location/ping', [

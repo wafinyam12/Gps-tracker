@@ -10,7 +10,8 @@ import moment from 'moment';
 import { reportService } from '../../api/services/reportService';
 import { useAuth } from '../../context/AuthContext';
 import { getRoleName } from '../../utils/roles';
-import { buildTargetRangePayload, formatLocalDate, validateTargetRangeDraft } from '../../utils/targetRangePresentation';
+import { buildTargetRangePayload, formatLocalDate, getDefaultDailyTarget, validateTargetRangeDraft } from '../../utils/targetRangePresentation';
+import { getJakartaDateString } from '../../utils/date';
 import { logEvent } from '../../utils/diagnosticLogger';
 import AppScreen from '../../components/ui/AppScreen';
 import VisitHeader from '../../components/visit/VisitHeader';
@@ -30,7 +31,7 @@ const TargetRangeScreen = () => {
   const { user } = useAuth();
   const isSpv = getRoleName(user) === 'spv';
   const branchName = user?.branch?.name || user?.team?.name || 'Cabang saya';
-  const initialDate = route.params?.initialDate || formatLocalDate(new Date());
+  const initialDate = route.params?.initialDate || getJakartaDateString();
   const [sales, setSales] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -38,7 +39,8 @@ const TargetRangeScreen = () => {
   const [userIds, setUserIds] = useState([]);
   const [dateFrom, setDateFrom] = useState(initialDate);
   const [dateTo, setDateTo] = useState(initialDate);
-  const [targetVisits, setTargetVisits] = useState('5');
+  const [targetVisitsOverride, setTargetVisitsOverride] = useState(null);
+  const targetVisits = targetVisitsOverride ?? String(getDefaultDailyTarget(dateFrom));
   const [picker, setPicker] = useState(null);
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState('');
@@ -210,17 +212,18 @@ const TargetRangeScreen = () => {
               <TextInput
                 accessibilityLabel="Jumlah target kunjungan per hari"
                 value={targetVisits}
-                onChangeText={(value) => { setTargetVisits(value.replace(/[^0-9]/g, '')); setErrors((current) => ({ ...current, targetVisits: undefined })); setSaveError(''); }}
+                onChangeText={(value) => { setTargetVisitsOverride(value.replace(/[^0-9]/g, '')); setErrors((current) => ({ ...current, targetVisits: undefined })); setSaveError(''); }}
                 onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 180)}
                 keyboardType="number-pad"
                 underlineColorAndroid="transparent"
                 selectionColor={visitColors.primary}
                 maxLength={3}
-                placeholder="Contoh: 5"
+                placeholder="0–100 kunjungan"
                 style={styles.input}
               />
               {errors.targetVisits ? <Text style={styles.errorText}>{errors.targetVisits}</Text> : null}
-              <Text style={styles.hint}>Tanggal yang belum pernah diatur tetap memakai target pilot 5 kunjungan.</Text>
+              <Text style={styles.hint}>Default: Senin–Jumat 7, Sabtu 2, Minggu 0 (libur). Isian awal mengikuti tanggal mulai.</Text>
+              <Text style={styles.hint}>Target khusus yang disimpan berlaku sama untuk seluruh tanggal yang dipilih.</Text>
             </View>
 
             {saveError ? <View style={styles.errorCard}><Text style={styles.errorText}>{saveError}</Text></View> : null}

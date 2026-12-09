@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 class CrmAnalyticsService
 {
     private const LOCAL_TIMEZONE = 'Asia/Jakarta';
+    private const DASHBOARD_PAGE_SIZE = 20;
 
     public function __construct(
         private readonly VisitAnalyticsService $visitAnalytics,
@@ -21,7 +22,7 @@ class CrmAnalyticsService
     ) {
     }
 
-    public function dashboard(User $viewer, array $filters): array
+    public function dashboard(User $viewer, array $filters, array $pages = []): array
     {
         $dateFrom = $filters['date_from'];
         $dateTo = $filters['date_to'];
@@ -56,8 +57,10 @@ class CrmAnalyticsService
             'result_summary' => $this->resultSummary($logs),
             'photo_summary' => $this->photoSummary($logs),
             'location_summary' => $this->locationSummary($logs, $pings),
-            'visit_details' => $this->visitDetails($logs),
-            'location_pings' => $this->locationPingDetails($pings),
+            'visit_details' => $this->visitDetails($logs, (int) ($pages['visit_page'] ?? 1)),
+            'visit_details_total' => $logs->count(),
+            'location_pings' => $this->locationPingDetails($pings, (int) ($pages['ping_page'] ?? 1)),
+            'location_pings_total' => $pings->count(),
             'audit' => $this->auditSummary($logs, $pings, $warnings),
             'audit_exceptions' => $this->auditExceptions($logs, $pings, $warnings),
         ];
@@ -363,10 +366,12 @@ class CrmAnalyticsService
         ];
     }
 
-    private function visitDetails(Collection $logs): Collection
+    private function visitDetails(Collection $logs, int $page): Collection
     {
         return $logs
             ->sortByDesc(fn (VisitLog $visitLog) => $visitLog->checkin_at?->timestamp ?? 0)
+            ->values()
+            ->forPage($page, self::DASHBOARD_PAGE_SIZE)
             ->values()
             ->map(function (VisitLog $visitLog) {
                 return [
@@ -443,10 +448,10 @@ class CrmAnalyticsService
             });
     }
 
-    private function locationPingDetails(Collection $pings): Collection
+    private function locationPingDetails(Collection $pings, int $page): Collection
     {
         return $pings
-            ->take(100)
+            ->forPage($page, self::DASHBOARD_PAGE_SIZE)
             ->values()
             ->map(fn (LocationPing $ping) => [
                 'id' => $ping->id,

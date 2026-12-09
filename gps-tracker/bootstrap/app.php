@@ -14,10 +14,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->statefulApi();
+        \Illuminate\Foundation\Http\Middleware\TrimStrings::except(['udportal_password']);
 
         // Global middleware — jalan di semua request
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         $middleware->append(\App\Http\Middleware\SanitizeInput::class);
+        $middleware->append(\App\Http\Middleware\ApiRequestLog::class);
 
         // Alias
         $middleware->alias([
@@ -29,6 +31,15 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->dontFlash(['udportal_password']);
+
+        $exceptions->render(function (Throwable $exception, Request $request) {
+            if ($request->is('api', 'api/*')) {
+                $request->attributes->set('api_exception_class', $exception::class);
+            }
+
+            return null;
+        });
 
         // Model not found — 404 yang clean
         $exceptions->render(function (

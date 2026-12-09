@@ -488,9 +488,9 @@ class CoreApiTest extends TestCase
                 'success' => true,
             ])
             ->assertJsonPath('data.period.date', '2026-06-16')
-            ->assertJsonPath('data.stats.target_visits', 5)
+            ->assertJsonPath('data.stats.target_visits', 7)
             ->assertJsonPath('data.stats.unique_visits', 0)
-            ->assertJsonPath('data.stats.remaining_visits', 5);
+            ->assertJsonPath('data.stats.remaining_visits', 7);
     }
 
     public function test_spv_can_set_daily_target_for_sales(): void
@@ -1407,7 +1407,7 @@ class CoreApiTest extends TestCase
 
         $warnings = $response->json('data.warnings');
         $this->assertNotEmpty($warnings);
-        $this->assertStringContainsString('4 dari 5', $warnings[0]['message']);
+        $this->assertStringContainsString('4 dari 7', $warnings[0]['message']);
 
     }
 

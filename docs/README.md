@@ -4,7 +4,7 @@ Mulai dari halaman ini untuk memahami sistem dan menemukan panduan yang masih di
 
 ## Mulai bekerja
 
-1. Baca [panduan build dan OTA staging](release/build-staging.md) untuk APK Android, environment EAS, dan publikasi OTA bagi runtime `1.1.5` serta `1.1.6`.
+1. Baca [pemisahan source dan persetujuan staging → production](release/staging-to-production.md). Source staging baru berada di `D:\sales daily staging`; source pada repository ini khusus production. [Panduan staging](release/staging-isolated-1.1.7.md) memuat build APK dan upload backend.
 2. Gunakan matriks pemeriksaan pada [rollout visit staging](release/visit-presence-staging-rollout.md) saat memeriksa alur di perangkat.
 3. Gunakan [panduan log diagnostik](operations/diagnostic-logs.md) untuk menghubungkan masalah aplikasi dengan log API.
 
@@ -19,6 +19,8 @@ Untuk menjalankan proyek secara lokal:
 
 ### Rilis dan pemeriksaan
 
+- [Perbedaan, persetujuan, dan pemeriksaan Git staging → production](release/staging-to-production.md).
+- [Aplikasi staging terpisah dan upload backend Hostinger](release/staging-isolated-1.1.7.md).
 - [Build Android staging dan OTA dua runtime](release/build-staging.md) — profil EAS, APK, OTA, dan batas dukungan versi lama.
 - [Rollout estimasi keberadaan saat visit](release/visit-presence-staging-rollout.md) — urutan backend, migrasi, OTA, pemeriksaan, dan rollback.
 - [Handoff visit Area Manager](release/area-manager-visit-staging-handoff.md) — cakupan customer, file backend, dan pemeriksaan staging.
@@ -27,6 +29,10 @@ Untuk menjalankan proyek secara lokal:
 
 - [Sinkronisasi koordinat customer dari SAP](operations/sap-coordinate-sync.md).
 - [Log diagnostik aplikasi dan API](operations/diagnostic-logs.md).
+- [Audit request API dan kesehatan sistem di CRM](operations/api-request-audit.md).
+- [Uji beban ping lokasi melalui CMD](operations/location-load-test.md).
+- [Jadwal ping lokasi, retry, dan penerapan backend/OTA](operations/location-ping-delivery.md).
+- [Penilaian dan rencana pengamanan akses API mobile](operations/api-auth-security.md).
 - [Koordinat master toko dan penyegaran CRM otomatis](operations/store-coordinate-management.md).
 - [API target harian Area Manager](reference/target-range-api.md).
 

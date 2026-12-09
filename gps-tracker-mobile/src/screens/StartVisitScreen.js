@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Alert,
@@ -13,6 +14,7 @@ import * as Location from 'expo-location';
 import { Navigation, Search } from 'lucide-react-native';
 import { visitService } from '../api/services/visitService';
 import { storeService } from '../api/services/storeService';
+import { buildCustomerCatalogParams, getCustomerCatalogNotice } from '../utils/customerCatalogRequest';
 import { normalizePhoneNumber } from '../utils/phone';
 import { canOpenRoute, openMapRoute } from '../utils/maps';
 import { evaluateVisitLocation } from '../utils/locationIntegrity';
@@ -135,6 +137,7 @@ const StartVisitScreen = ({ navigation }) => {
     keyword = '',
     nextPage = 1,
     append = false,
+    refresh = false,
   } = {}) => {
     const requestSeq = requestSeqRef.current + 1;
     requestSeqRef.current = requestSeq;
@@ -150,19 +153,9 @@ const StartVisitScreen = ({ navigation }) => {
     }
 
     try {
-      const params = {
-        page: nextPage,
-        per_page: PAGE_SIZE,
-      };
-      if (location?.coords
-        && Number.isFinite(location.coords.latitude)
-        && Number.isFinite(location.coords.longitude)) {
-        params.latitude = location.coords.latitude;
-        params.longitude = location.coords.longitude;
-      }
-      if (trimmedKeyword) {
-        params.search = trimmedKeyword;
-      }
+      const params = buildCustomerCatalogParams({
+        keyword: trimmedKeyword, nextPage, pageSize: PAGE_SIZE, coords: location?.coords, refresh,
+      });
 
       const response = await storeService.getAvailableStores(params);
       if (requestSeq !== requestSeqRef.current) {
@@ -176,6 +169,7 @@ const StartVisitScreen = ({ navigation }) => {
       } catch (cacheError) {
         logEvent('visit.stores_cache_failed', { error_code: cacheError?.code });
       }
+      if (requestSeq !== requestSeqRef.current) return;
 
       setStores((current) => {
         if (append && nextPage > 1) {
@@ -207,7 +201,10 @@ const StartVisitScreen = ({ navigation }) => {
           return normalized[0] || null;
         });
 
-        if (normalized.length === 0) {
+        const syncNotice = getCustomerCatalogNotice(meta?.catalog_sync);
+        if (syncNotice) {
+          setNotice(syncNotice);
+        } else if (normalized.length === 0) {
           setNotice(trimmedKeyword
             ? 'Tidak ada toko yang cocok dengan kata kunci ini.'
             : 'Belum ada toko aktif dari master data.');
@@ -230,6 +227,7 @@ const StartVisitScreen = ({ navigation }) => {
         } catch (cacheError) {
           logEvent('visit.stores_cache_read_failed', { error_code: cacheError?.code });
         }
+        if (requestSeq !== requestSeqRef.current) return;
         const cachedStores = Array.isArray(cached.stores) ? cached.stores : [];
         setStores(cachedStores);
         setSelectedStore(cachedStores[0] || null);
@@ -279,16 +277,19 @@ const StartVisitScreen = ({ navigation }) => {
     requestLocation();
   }, [requestLocation]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const timer = setTimeout(() => {
       loadStores({ keyword: search, nextPage: 1, append: false });
     }, search.trim() ? 300 : 0);
 
-    return () => clearTimeout(timer);
-  }, [loadStores, search]);
+    return () => {
+      clearTimeout(timer);
+      requestSeqRef.current += 1;
+    };
+  }, [loadStores, search]));
 
   const handleRefresh = useCallback(() => {
-    loadStores({ keyword: search, nextPage: 1, append: false });
+    loadStores({ keyword: search, nextPage: 1, append: false, refresh: true });
   }, [loadStores, search]);
 
   const handleLoadMore = useCallback(() => {

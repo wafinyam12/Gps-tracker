@@ -7,8 +7,7 @@ use App\Models\LocationPing;
 use App\Models\Store;
 use App\Models\Team;
 use App\Models\User;
-use App\Services\LocationIntegrityService;
-use Carbon\Carbon;
+use App\Services\LocationPingRecorder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use MatanYadaev\EloquentSpatial\Objects\Point;
@@ -21,7 +20,7 @@ class LocationController extends Controller
     private const ONLINE_WINDOW_MINUTES = 10;
 
     public function __construct(
-        private readonly LocationIntegrityService $locationIntegrity,
+        private readonly LocationPingRecorder $pingRecorder,
     ) {
     }
 
@@ -31,7 +30,8 @@ class LocationController extends Controller
      */
     public function ping(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
+            'client_uuid'      => 'nullable|uuid',
             'latitude'         => 'required|numeric|between:-90,90',
             'longitude'        => 'required|numeric|between:-180,180',
             'accuracy'         => 'nullable|numeric|min:0',
@@ -43,69 +43,17 @@ class LocationController extends Controller
             'recorded_at'      => 'nullable|date',
         ]);
 
-        $user = $request->user();
+        $result = $this->pingRecorder->record($request->user(), $data);
+        if (($result['reason'] ?? null) === 'outside_working_hours') {
+            // Server-owned marker: omit routine policy rejections from the database audit.
+            $request->attributes->set('location_ping_outside_working_hours', true);
+            $message = 'Ping lokasi hanya disimpan mulai pukul 07:30 sampai sebelum 18:00 WIB.';
 
-        // Sanitize speed - Expo may send negative or null, convert to 0 or null
-        $speed = $request->speed;
-        if ($speed !== null && $speed < 0) {
-            $speed = 0;
+            // Existing mobile clients discard 422 without retrying or requiring a new OTA.
+            return response()->error($message, 422, ['working_hours' => [$message]]);
         }
 
-        $bearing = $request->bearing;
-        if ($bearing !== null && ($bearing < 0 || $bearing > 360)) {
-            $bearing = null;
-        }
-
-        $reportedMockLocation = $request->boolean('is_mock_location', false);
-        $recordedAt = $request->filled('recorded_at')
-            ? Carbon::parse($request->recorded_at)
-            : now();
-        $accuracy = $request->filled('accuracy') ? (float) $request->accuracy : null;
-        $integrity = $this->locationIntegrity->pingIntegrity(
-            $user,
-            (float) $request->latitude,
-            (float) $request->longitude,
-            $accuracy,
-            $recordedAt,
-            $reportedMockLocation,
-        );
-        $isMockLocation = ! $integrity['trusted'];
-
-        $ping = LocationPing::create([
-            'user_id'          => $user->id,
-            'location'         => new Point(
-                latitude: $request->latitude,
-                longitude: $request->longitude,
-            ),
-            'accuracy'         => $accuracy,
-            'speed'            => $speed,
-            'bearing'          => $bearing,
-            'battery'          => $request->battery,
-            'is_moving'        => $request->boolean('is_moving', false),
-            'is_mock_location' => $isMockLocation,
-            'recorded_at'      => $recordedAt,
-        ]);
-
-        $userPayload = [
-            'last_seen_at' => now(),
-        ];
-
-        // Fake/mock GPS tetap disimpan sebagai audit, tetapi tidak menggeser posisi trusted user.
-        if (! $isMockLocation) {
-            $userPayload['last_location'] = new Point(
-                latitude: $request->latitude,
-                longitude: $request->longitude,
-            );
-        }
-
-        $user->update($userPayload);
-
-        return response()->success([
-            'ping_id'          => $ping->id,
-            'is_mock_location' => $ping->is_mock_location,
-            'trusted'          => ! $isMockLocation,
-            'integrity_reason' => $integrity['reason'],
-        ], 'Location recorded.', 201);
+        return response()->success($result, 'Location recorded.', 201);
     }
 
     /**

@@ -9,11 +9,14 @@ use App\Models\User;
 use App\Services\Crm\CrmAnalyticsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Facades\Excel;
 
 class CrmDashboardController extends Controller
 {
     private const LOCAL_TIMEZONE = 'Asia/Jakarta';
+    private const DASHBOARD_PAGE_SIZE = 20;
 
     public function __construct(
         private readonly CrmAnalyticsService $crmAnalytics,
@@ -23,9 +26,46 @@ class CrmDashboardController extends Controller
     public function index(Request $request)
     {
         $filters = $this->validatedFilters($request);
+        $pageRules = [
+            'daily_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'audit_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'branch_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'sales_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'store_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'visit_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'ping_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+        ];
+        $validatedPages = $request->validate($pageRules);
+        $pages = array_map(
+            fn ($page) => (int) ($page ?: 1),
+            array_replace(array_fill_keys(array_keys($pageRules), 1), $validatedPages),
+        );
         $viewer = $request->user();
 
-        $dashboard = $this->crmAnalytics->dashboard($viewer, $filters);
+        $dashboard = $this->crmAnalytics->dashboard($viewer, $filters, $pages);
+        foreach ([
+            'daily_trend' => 'daily_page',
+            'audit_exceptions' => 'audit_page',
+            'branch_performance' => 'branch_page',
+            'sales_performance' => 'sales_page',
+            'store_analysis' => 'store_page',
+        ] as $key => $pageName) {
+            $dashboard[$key] = $this->paginateCollection($dashboard[$key], $request, $pageName, $pages[$pageName]);
+        }
+        $dashboard['visit_details'] = $this->paginateItems(
+            $dashboard['visit_details'],
+            $dashboard['visit_details_total'],
+            $request,
+            'visit_page',
+            $pages['visit_page'],
+        );
+        $dashboard['location_pings'] = $this->paginateItems(
+            $dashboard['location_pings'],
+            $dashboard['location_pings_total'],
+            $request,
+            'ping_page',
+            $pages['ping_page'],
+        );
         $teams = $this->crmAnalytics->visibleTeams($viewer);
         $salesOptions = $this->crmAnalytics->visibleUsers($viewer, $filters['team_id'] ?? null);
 
@@ -109,5 +149,31 @@ class CrmDashboardController extends Controller
         }
 
         return $filters;
+    }
+
+    private function paginateCollection(Collection $items, Request $request, string $pageName, int $page): LengthAwarePaginator
+    {
+        return $this->paginateItems(
+            $items->forPage($page, self::DASHBOARD_PAGE_SIZE)->values(),
+            $items->count(),
+            $request,
+            $pageName,
+            $page,
+        );
+    }
+
+    private function paginateItems(Collection $items, int $total, Request $request, string $pageName, int $page): LengthAwarePaginator
+    {
+        return new LengthAwarePaginator(
+            $items,
+            $total,
+            self::DASHBOARD_PAGE_SIZE,
+            $page,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+                'pageName' => $pageName,
+            ],
+        );
     }
 }

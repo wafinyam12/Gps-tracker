@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
-import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { canTrackLocation } from '../utils/roles';
 import { logEvent } from '../utils/diagnosticLogger';
 import { isBackgroundTrackingActive } from '../utils/backgroundTracker';
-
-const normalizeBearing = (heading) => (
-  typeof heading === 'number' && heading >= 0 && heading <= 360 ? heading : null
-);
+import { locationPingScheduler, submitRoutineLocation } from '../utils/locationPingScheduler';
 
 export const useLocationTracker = () => {
-  const { user, locationConsentGranted } = useAuth();
+  const { user, locationConsentGranted, backgroundTrackingEnabled } = useAuth();
   const [location, setLocation] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
   const [isTracking, setIsTracking] = useState(false);
@@ -35,19 +31,11 @@ export const useLocationTracker = () => {
 
     try {
       if (await isBackgroundTrackingActive()) return;
-      await apiClient.post('/location/ping', {
-        latitude: loc.coords.latitude,
-        longitude: loc.coords.longitude,
-        accuracy: loc.coords.accuracy,
-        speed: loc.coords.speed,
-        bearing: normalizeBearing(loc.coords.heading),
-        recorded_at: new Date(loc.timestamp).toISOString(),
-        is_mock_location: loc.mocked || false,
-      });
+      await submitRoutineLocation(user.id, loc);
     } catch (e) {
       logEvent('tracking.foreground_ping_failed', { status: e.response?.status, error_code: e.code });
     }
-  }, [canTrack, locationConsentGranted]);
+  }, [canTrack, locationConsentGranted, user?.id]);
 
   const startTracking = useCallback(async () => {
     if (!canTrack || !locationConsentGranted) {
@@ -57,6 +45,14 @@ export const useLocationTracker = () => {
 
     const consent = await SecureStore.getItemAsync(`background_location_consent_${user?.id}`);
     if (consent !== 'accepted') {
+      return null;
+    }
+
+    // Home only needs tracking status; the background task already owns GPS.
+    if (backgroundTrackingEnabled && await isBackgroundTrackingActive()) {
+      subscriptionRef.current?.remove();
+      subscriptionRef.current = null;
+      setIsTracking(true);
       return null;
     }
 
@@ -73,12 +69,13 @@ export const useLocationTracker = () => {
 
     setErrorMsg(null);
     setIsTracking(true);
+    await locationPingScheduler.start(String(user.id));
 
     const subscription = await Location.watchPositionAsync(
       {
         accuracy: Location.Accuracy.Balanced,
-        timeInterval: 60000,
-        distanceInterval: 10,
+        timeInterval: 60000 + Math.floor(Math.random() * 15000),
+        distanceInterval: 0,
       },
       (newLocation) => {
         setLocation(newLocation);
@@ -88,7 +85,7 @@ export const useLocationTracker = () => {
 
     subscriptionRef.current = subscription;
     return subscription;
-  }, [canTrack, locationConsentGranted, pingLocation, stopTracking, user?.id]);
+  }, [backgroundTrackingEnabled, canTrack, locationConsentGranted, pingLocation, stopTracking, user?.id]);
 
   useEffect(() => {
     if (!canTrack || !locationConsentGranted) {

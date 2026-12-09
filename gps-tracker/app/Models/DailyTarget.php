@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 
 class DailyTarget extends Model
@@ -27,8 +28,14 @@ class DailyTarget extends Model
         return $this->belongsTo(User::class, 'set_by');
     }
 
-    public static function resolveTarget(int $userId, string $date, int $default = 5): self
+    public static function resolveTarget(int $userId, string $date, ?int $default = null): self
     {
+        $default ??= match (CarbonImmutable::parse($date, 'Asia/Jakarta')->dayOfWeekIso) {
+            6 => 2,
+            7 => 0,
+            default => 7,
+        };
+
         return static::firstOrCreate(
             [
                 'user_id'     => $userId,

@@ -1,5 +1,9 @@
 # Build Staging Android
 
+> **Panduan aktif per 8 Desember 2026:** gunakan [Sales Daily Staging yang terpisah](staging-isolated-1.1.7.md), package `xyz.utomodev.salesdaily.stagingtest`, channel `staging-test`, runtime `staging-1.1.7`. Profile `staging` sekarang membuat aplikasi baru itu. Isi di bawah adalah catatan APK/channel lama, yang kemudian digunakan untuk production; perintah OTA lama bukan untuk aplikasi staging baru.
+
+> Profile staging hanya tersedia di `D:\sales daily staging\gps-tracker-mobile`. Source `D:\gps tracker\gps-tracker-mobile` khusus production. [Catatan persetujuan dan perbedaan source](staging-to-production.md) menjelaskan alur pemeriksaan berikutnya.
+
 ## EAS Environment
 
 Profil build `staging` memakai channel EAS Update `staging` dan EAS Environment

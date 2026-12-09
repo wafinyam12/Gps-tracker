@@ -56,3 +56,23 @@ composer.phar
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# Local task state and release packages are not application source.
+/.superpowers/
+/artifacts/
+/STAGING-TO-PRODUCTION.md
+/staging-backend-diff.md
+/staging-mobile-diff.md
+__pycache__/
+*.pyc
+
+# Keep private environment variants and credentials out of every checkout.
+**/.env
+**/.env.*
+!**/.env.example
+**/auth.json
+**/credentials.json
+*.pem
+*.p12
+*.jks
+*.keystore

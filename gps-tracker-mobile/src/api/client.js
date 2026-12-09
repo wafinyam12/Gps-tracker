@@ -2,32 +2,9 @@ import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import authEvents from '../utils/authEvents';
 import { createRequestId, logApiOutcome, logEvent } from '../utils/diagnosticLogger';
+import { API_BASE_URL } from './environment';
 
-// Standalone builds must never silently fall back to a developer machine.
-// Local development can still override this explicitly through EXPO_PUBLIC_API_BASE_URL.
-const STAGING_BASE_URL = 'https://crm-sales.utomo-dev.xyz/api/v1';
-
-const normalizeApiBaseUrl = (value) => {
-  const normalized = value.trim().replace(/\/$/, '');
-
-  if (normalized.endsWith('/api/v1')) {
-    return normalized;
-  }
-
-  if (normalized.endsWith('/api')) {
-    return `${normalized}/v1`;
-  }
-
-  return `${normalized}/api/v1`;
-};
-
-const resolveBaseUrl = () => {
-  const configured = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
-
-  return normalizeApiBaseUrl(configured || STAGING_BASE_URL);
-};
-
-const BASE_URL = resolveBaseUrl();
+const BASE_URL = API_BASE_URL;
 const TOKEN_REFRESHED_AT_KEY = 'user_token_refreshed_at';
 const TOKEN_REFRESH_INTERVAL_MS = 20 * 24 * 60 * 60 * 1000;
 let tokenRefreshPromise = null;

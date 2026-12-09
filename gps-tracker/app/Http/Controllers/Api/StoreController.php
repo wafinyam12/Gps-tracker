@@ -60,12 +60,17 @@ class StoreController extends Controller
         $request->validate([
             'latitude' => 'nullable|required_with:longitude|numeric|between:-90,90',
             'longitude' => 'nullable|required_with:latitude|numeric|between:-180,180',
+            'refresh' => 'sometimes|boolean',
         ]);
-
-        $catalog->ensureCatalog(true, $request->user());
 
         $search = trim((string) $request->search);
         $page = max(1, (int) ($request->page ?? 1));
+        $syncStatus = null;
+        if ($page === 1 && $request->boolean('refresh')) {
+            $syncStatus = $catalog->refreshForUser($request->user());
+        } else {
+            $catalog->ensureCatalog(true, $request->user());
+        }
         $perPage = max(1, min((int) ($request->per_page ?? 25), 100));
         $shouldPaginate = $request->filled('paginate') || $request->filled('per_page') || $request->filled('page');
 
@@ -123,6 +128,7 @@ class StoreController extends Controller
                     'from' => $stores->firstItem(),
                     'to' => $stores->lastItem(),
                     'has_more' => $stores->hasMorePages(),
+                    'catalog_sync' => $syncStatus ?? $catalog->syncStatus($request->user()),
                 ],
             ]);
         }

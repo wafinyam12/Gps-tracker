@@ -12,7 +12,7 @@ class VisitAnalyticsService
 {
     private const LOCAL_TIMEZONE = 'Asia/Jakarta';
 
-    public function targetForUserDate(int $userId, string $date, int $default = 5): int
+    public function targetForUserDate(int $userId, string $date, ?int $default = null): int
     {
         return DailyTarget::resolveTarget($userId, $date, $default)->target_visits;
     }
