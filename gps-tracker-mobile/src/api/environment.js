@@ -1,2 +1,2 @@
-// This production source pins its API independently of Metro's environment cache.
-module.exports = { API_BASE_URL: 'https://crm.juraganatap.com/api/v1' };
+// Staging API is pinned independently of Metro environment substitution.
+module.exports = { API_BASE_URL: 'https://crm-sales.utomo-dev.xyz/api/v1' };

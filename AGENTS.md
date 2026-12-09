@@ -1,30 +1,15 @@
-# Production and staging source ownership
+# Staging source
 
-The user designated `D:/gps tracker` as production source. Keep the requested WIB, daily-target and ping improvements here; the user explicitly chose to separate only staging application configuration.
+This directory is staging source. The backend is `gps-tracker`; the mobile app is `gps-tracker-mobile`. Production source is `D:/gps tracker`.
 
-## Source locations
+Implement staging work here. Keep API `https://crm-sales.utomo-dev.xyz/api/v1`, Android package `xyz.utomodev.salesdaily.stagingtest`, channel `staging-test`, and runtime `staging-1.1.7`. Read the mobile SDK instructions before Expo changes. The production API/package/runtime/channel must not be copied into this app.
 
-- Production backend: `D:/gps tracker/gps-tracker`.
-- Production mobile: `D:/gps tracker/gps-tracker-mobile`.
-- Staging backend: `D:/sales daily staging/gps-tracker` (linked Git worktree, branch `staging`).
-- Staging mobile: `D:/sales daily staging/gps-tracker-mobile`.
+For each user-approved change, update the canonical record `D:/gps tracker/docs/release/staging-to-production.md` and this directory's `STAGING-TO-PRODUCTION.md` reference copy. Include stable change ID, behavior, files, tests, approval scope and migration/deployment status. Preserve approvals already provided; implementation approval alone does not prove deployment.
 
-The production checkout uses local branch `main`; the staging checkout uses local branch `staging` in the same repository. The previous extracted staging folder is preserved in `D:/sales daily staging-backup-20261209-before-git`. Keep branch names distinct from Expo OTA channels. Local branch setup does not authorize a push or deployment.
+Use comparison scripts from `D:/gps tracker/tools/deploy` to refresh backend/mobile diffs and local refs under `refs/compare/` in the existing repository. Those refs are filtered source snapshots, not deployment branches. Do not initialize an unrelated repository and push this flattened backend ZIP layout over the existing monorepo.
 
-Work requested specifically for staging belongs in those staging folders. Read their applicable instructions. Do not silently implement staging-only behavior in production source. The mobile SDK instructions in `gps-tracker-mobile/AGENTS.md` still apply.
+When promoting an approved feature, preserve each environment's config. Treat `app.json`, `app.config.js`, `eas.json`, `.env` templates and `src/api/environment.js` as environment-specific. The API client itself is shared. Export with `--clear` and verify the compiled bundle's API hostname before release; do not publish archived trial exports. Do not overwrite production source as an incidental part of a staging task. No push, release or deployment without authorization in the user's task.
 
-## Approval record
+## Local Git workflow
 
-Record every user-approved change in `docs/release/staging-to-production.md`: stable change ID, behavior, affected files, approval scope, tests, migration/config requirements, staging UAT evidence, and production deployment status. User approval to keep or implement code is distinct from evidence that the change is already deployed. Preserve approvals already given; do not ask again for the same authorization.
-
-Update the generated backend/mobile reports with `tools/deploy/compare-sources.py`. Do not overwrite the curated approval record with generated output. Refresh local Git comparison snapshots with `tools/deploy/snapshot-sources.py` when source changes; the exact commands are in the approval record. The refs under `refs/compare/` are filtered source snapshots for comparison, not release branches or complete development checkouts.
-
-After updating the curated record, synchronize its reference copy at `D:/sales daily staging/STAGING-TO-PRODUCTION.md` when authorized to write that location.
-
-## Promotion
-
-Keep production API/package/runtime/channel and staging API/package/runtime/channel distinct. Promote approved feature changes, preserving `src/api/environment.js`, app config and build profiles. `src/api/client.js` is shared and reads its URL from that environment module. Never copy `.env`, credentials, runtime storage, vendor or node_modules between environments as part of promotion.
-
-Export with a clean Metro cache (`expo export --clear`) and verify the resulting bundle contains its intended API and not the other environment's hostname. A local staging export reused an old production environment substitution during this separation; a clean-cache export removed it. Runtime API URLs are now fixed source constants to avoid that substitution path. Do not publish archived trial exports from `tmp`.
-
-The existing GitHub `origin/main` was still an older September source when checked on 2026-12-08; it is not a verified deployed-production baseline. Do not reset the user's work to that branch. Do not alter the user's real index/working branch while refreshing comparison refs, and do not push, merge, publish OTA, or deploy unless authorized by the user's task.
+This folder is the linked worktree for local branch `staging` of the repository at `D:/gps tracker` (branch `main`). The original extracted staging source is backed up at `D:/sales daily staging-backup-20261209-before-git`. Sync committed main features using `git merge main` from this clean checkout, preserving staging configuration. Legacy local branches named `staging/*` were renamed to `legacy/staging-*` without changing commits or remote branches. The user authorized local setup only: do not push, deploy or publish OTA. Read `docs/operations/git-main-staging.md`.

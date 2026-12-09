@@ -1,17 +1,18 @@
 {
   "expo": {
-    "name": "Sales Daily",
+    "name": "Sales Daily Staging",
     "slug": "sales-daily",
     "version": "1.1.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "xyz.utomodev.salesdaily.stagingtest"
     },
     "android": {
-      "package": "xyz.utomodev.salesdaily.staging",
-      "versionCode": 11,
+      "package": "xyz.utomodev.salesdaily.stagingtest",
+      "versionCode": 1,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
@@ -61,13 +62,13 @@
       "expo-background-task"
     ],
     "extra": {
+      "environment": "staging",
+      "apiBaseUrl": "https://crm-sales.utomo-dev.xyz/api/v1",
       "eas": {
         "projectId": "8eb7f7a3-ae85-4b5a-bfc1-cc8e55eb9055"
       }
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "staging-1.1.7",
     "updates": {
       "url": "https://u.expo.dev/8eb7f7a3-ae85-4b5a-bfc1-cc8e55eb9055"
     }
