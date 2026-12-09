@@ -20,7 +20,7 @@
 
 - [x] Periksa Git, fetch metadata, dan minta pilihan scope/path yang belum ditentukan.
 - [x] Backup riwayat/index/diff dan audit kandidat source melalui index sementara.
-- [ ] Tulis catatan, commit baseline main dengan sejarah lama dipertahankan, lalu arahkan checkout utama ke main tanpa menulis ulang source aplikasi.
-- [ ] Backup/move staging lama dan buat linked worktree staging; kembalikan hanya konfigurasi dan file lokal dari environment staging itu sendiri.
-- [ ] Verifikasi ancestry, tree, batas diff lingkungan, tes mobile dan hash backend; review independen.
-- [ ] Finalkan catatan/laporan/snapshot dan commit dokumen pada kedua branch; pastikan status bersih dan tidak push.
+- [x] Tulis catatan, commit baseline main dengan sejarah lama dipertahankan, lalu arahkan checkout utama ke main tanpa menulis ulang source aplikasi.
+- [x] Backup/move staging lama dan buat linked worktree staging; kembalikan hanya konfigurasi dan file lokal dari environment staging itu sendiri.
+- [x] Verifikasi ancestry, tree, batas diff lingkungan, tes mobile dan hash backend; review independen.
+- [x] Finalkan catatan/laporan/snapshot dan commit dokumen pada kedua branch; pastikan status bersih dan tidak push.

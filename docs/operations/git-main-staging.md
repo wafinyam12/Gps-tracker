@@ -34,7 +34,9 @@ Jika merge menyentuh konfigurasi lingkungan, pertahankan nilai masing-masing lin
 
 Pengguna memilih penataan lokal saja. `main` lokal belum dipush dan branch `staging` belum dibuat di origin oleh task ini. Karena itu gunakan `merge main` untuk sinkronisasi lokal; jangan memakai `pull origin main` dari checkout staging untuk mencoba mengambil perubahan lokal yang belum dipush.
 
-Setelah publikasi branch disetujui, push terpisah dapat membuat tracking yang sesuai (`main` ke `origin/main`, `staging` ke `origin/staging`). Sesudah itu `git pull --ff-only` pada masing-masing checkout mengambil branch remote yang dilacak. Push bukan bagian penataan sekarang.
+Main lokal melacak `origin/main`, tetapi tidak dipush dalam penataan ini. GitHub masih memiliki branch lama `staging/sdk54-main`: namespace tersebut bertabrakan dengan nama remote baru `staging`. Sebelum membuat `origin/staging`, penataan nama branch lama di GitHub harus disetujui terpisah; rename lokal ke `legacy/staging-*` tidak mengubah remote.
+
+Setelah publikasi serta penataan namespace remote disetujui, tracking yang sesuai adalah `main` ke `origin/main` dan `staging` ke `origin/staging`. Sesudah itu `git pull --ff-only` pada masing-masing checkout mengambil branch remote yang dilacak. Push bukan bagian penataan sekarang.
 
 ## Build dan laporan
 
