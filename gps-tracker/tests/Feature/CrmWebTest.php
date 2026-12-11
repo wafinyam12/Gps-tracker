@@ -15,6 +15,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Maatwebsite\Excel\Facades\Excel;
 use MatanYadaev\EloquentSpatial\Objects\Point;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -206,6 +208,61 @@ class CrmWebTest extends TestCase
             return $sales->contains('user_id', $this->salesA->id)
                 && ! $sales->contains('user_id', $this->salesB->id);
         });
+    }
+
+    public function test_area_manager_sees_seller_response_in_visit_details(): void
+    {
+        $visit = VisitLog::where('user_id', $this->salesA->id)->whereNotNull('checkout_at')->firstOrFail();
+        $visit->update(['form_data' => [
+            'customer_response' => "Minta penawaran ulang.\n<script>alert('customer')</script>",
+        ]]);
+        VisitLog::where('user_id', $this->salesB->id)->firstOrFail()
+            ->update(['form_data' => ['customer_response' => 'Respons rahasia cabang B']]);
+
+        $response = $this->actingAs($this->areaManagerA)
+            ->get('/crm?date_from=2026-06-16&date_to=2026-06-16')
+            ->assertOk()
+            ->assertDontSee("<script>alert('customer')</script>", false)
+            ->assertDontSee('Respons rahasia cabang B');
+
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
+        $xpath = new \DOMXPath($dom);
+        $rows = $xpath->query('//details[@data-visit-id="'.$visit->id.'"]//div[@class="kv-row"][span="Respon Penjual"]/strong');
+        $this->assertCount(1, $rows);
+        $this->assertSame("Minta penawaran ulang.\n<script>alert('customer')</script>", $rows->item(0)->textContent);
+        $this->assertSame('-', $xpath->query('//details[not(@data-visit-id="'.$visit->id.'")]//div[@class="kv-row"][span="Respon Penjual"]/strong')->item(0)?->textContent);
+    }
+
+    public function test_visit_excel_contains_seller_response_as_text_for_own_branch(): void
+    {
+        $visit = VisitLog::where('user_id', $this->salesA->id)->whereNotNull('checkout_at')->firstOrFail();
+        $visit->update([
+            'form_data' => ['customer_response' => "=1+1\nMinta follow up minggu depan"],
+            'notes' => 'Catatan sales tetap terpisah',
+        ]);
+        VisitLog::where('user_id', $this->salesB->id)->firstOrFail()
+            ->update(['form_data' => ['customer_response' => 'Respons rahasia cabang B']]);
+
+        $response = $this->actingAs($this->areaManagerA)
+            ->get('/crm/reports/visits/export?date_from=2026-06-16&date_to=2026-06-16')
+            ->assertOk();
+
+        $workbook = IOFactory::load($response->baseResponse->getFile()->getPathname());
+        try {
+            $sheet = $workbook->getActiveSheet();
+            $this->assertSame('Respon Penjual', $sheet->getCell('S1')->getValue());
+            $this->assertSame("=1+1\nMinta follow up minggu depan", $sheet->getCell('S2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('S2')->getDataType());
+            $this->assertTrue($sheet->getStyle('S2')->getAlignment()->getWrapText());
+            $this->assertSame('-', $sheet->getCell('S3')->getValue());
+            $this->assertSame('Catatan', $sheet->getCell('R1')->getValue());
+            $this->assertSame('Catatan sales tetap terpisah', $sheet->getCell('R2')->getValue());
+            $this->assertSame(3, $sheet->getHighestDataRow());
+            $this->assertStringNotContainsString('Respons rahasia cabang B', json_encode($sheet->toArray()));
+        } finally {
+            $workbook->disconnectWorksheets();
+        }
     }
 
     public function test_area_manager_without_branch_cannot_open_crm_or_exports(): void

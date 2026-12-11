@@ -576,6 +576,10 @@
         word-break: break-word;
     }
 
+    .customer-response {
+        white-space: pre-wrap;
+    }
+
     .coord-link {
         color: var(--primary);
         word-break: break-word;
@@ -1150,6 +1154,7 @@
                                     $formJson = json_encode($visit['form_data'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                                     $visitJson = json_encode($visit, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                                     $resultText = $resultLabels[$visit['visit_result']] ?? ($visit['visit_result'] ?: 'Belum diisi');
+                                    $customerResponse = data_get($visit['form_data'], 'customer_response');
                                 @endphp
                                 <details class="panel visit-detail" data-visit-id="{{ $visit['id'] }}">
                                     <summary>
@@ -1208,6 +1213,7 @@
                                                 <div class="kv-row"><span>Estimasi di luar radius</span><strong>{{ $visit['outside_radius_seconds'] !== null ? $fmt(round($visit['outside_radius_seconds'] / 60, 1)).' menit' : '-' }}</strong></div>
                                                 <div class="kv-row"><span>Tidak terukur</span><strong>{{ $visit['unmeasured_seconds'] !== null ? $fmt(round($visit['unmeasured_seconds'] / 60, 1)).' menit' : '-' }}</strong></div>
                                                 <div class="kv-row"><span>Hasil</span><strong>{{ $resultText }}</strong></div>
+                                                <div class="kv-row"><span>Respon Penjual</span><strong class="customer-response">{{ is_string($customerResponse) && trim($customerResponse) !== '' ? $customerResponse : '-' }}</strong></div>
                                                 <div class="kv-row"><span>Catatan</span><strong>{{ $visit['notes'] ?: '-' }}</strong></div>
                                                 <div class="kv-row"><span>Dihitung Target</span><strong>{{ $fmtBool($visit['counted_as_target']) }}</strong></div>
                                                 <div class="kv-row"><span>Duplicate</span><strong>{{ $fmtBool($visit['is_duplicate']) }}{{ $visit['duplicate_reason'] ? ' · '.$visit['duplicate_reason'] : '' }}</strong></div>
@@ -1356,7 +1362,7 @@
                     <div class="panel report-card">
                         <div>
                             <h3>Laporan Kunjungan</h3>
-                            <p>Detail setiap visit, toko, validasi lokasi, duplicate, hasil kunjungan, dan catatan lapangan.</p>
+                            <p>Detail setiap visit, toko, validasi lokasi, duplicate, hasil kunjungan, respon penjual, dan catatan lapangan.</p>
                         </div>
                         <a class="btn btn-primary" href="{{ route('crm.export.visits', $query) }}">Download Excel</a>
                     </div>

@@ -6,16 +6,21 @@ use App\Models\VisitLog;
 use App\Models\User;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use Maatwebsite\Excel\DefaultValueBinder;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class VisitReportExport implements
+class VisitReportExport extends DefaultValueBinder implements
     FromCollection,
+    WithCustomValueBinder,
     WithHeadings,
     WithMapping,
     WithStyles,
@@ -67,11 +72,14 @@ class VisitReportExport implements
             'Dihitung Target',
             'Hasil Kunjungan',
             'Catatan',
+            'Respon Penjual',
         ];
     }
 
     public function map($visitLog): array
     {
+        $customerResponse = data_get($visitLog->form_data, 'customer_response');
+
         return [
             $visitLog->visit_date?->format('d/m/Y') ?? '-',
             $visitLog->user?->name ?? '-',
@@ -91,12 +99,28 @@ class VisitReportExport implements
             $visitLog->counted_as_target ? 'Ya' : 'Tidak',
             $this->translateResult($visitLog->visit_result),
             $visitLog->notes ?? '-',
+            is_string($customerResponse) && trim($customerResponse) !== '' ? $customerResponse : '-',
         ];
+    }
+
+    public function bindValue(Cell $cell, $value)
+    {
+        // Keep free-form customer responses literal, including leading '=' or numeric text.
+        if ($cell->getColumn() === 'S') {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
     }
 
     public function styles(Worksheet $sheet): array
     {
+        $sheet->getColumnDimension('S')->setAutoSize(false)->setWidth(50);
+
         return [
+            'S' => ['alignment' => ['wrapText' => true, 'vertical' => Alignment::VERTICAL_TOP]],
             1 => [
                 'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
                 'fill' => [
