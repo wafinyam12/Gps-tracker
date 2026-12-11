@@ -164,7 +164,7 @@ class StoreCatalogSyncService
         ];
     }
 
-    public function refreshForUser(?User $user): array
+    public function refreshForUser(?User $user, bool $force = false): array
     {
         if (! $this->hasSapCredentials($user)) {
             return [...$this->syncStatus($user), 'status' => 'unavailable',
@@ -172,7 +172,9 @@ class StoreCatalogSyncService
         }
 
         try {
-            $result = $this->refreshCatalog($user, true, manual: true);
+            // Authorized CRM refreshes must see SAP changes even immediately
+            // after a mobile refresh; existing callers retain their cooldown.
+            $result = $this->refreshCatalog($user, true, manual: ! $force);
 
             return [...$this->syncStatus($user), 'status' => $result,
                 'message' => $result === 'cooldown'

@@ -1,11 +1,11 @@
 # Perbandingan source backend staging dan production
 
-Dibuat: 2026-12-09 15:22 WIB.
+Dibuat: 2026-12-11 09:12 WIB.
 
 - Production source: `D:\gps tracker\gps-tracker`.
 - Staging source: `D:\sales daily staging\gps-tracker`.
-- Source yang dibandingkan: production 182 file, staging 183 file.
-- Sama persis: 174; hanya CRLF/LF: 8; berbeda: 1.
+- Source yang dibandingkan: production 183 file, staging 184 file.
+- Sama persis: 175; hanya CRLF/LF: 8; berbeda: 1.
 
 Laporan teknis ini belum menyatakan persetujuan rilis atau membuktikan bahwa server production memakai source yang sama. Persetujuan, UAT, dan promosi dicatat terpisah pada `staging-to-production.md`.
 

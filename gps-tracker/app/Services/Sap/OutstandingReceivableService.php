@@ -30,7 +30,7 @@ class OutstandingReceivableService
         $dbSap = $this->normalizeText($user?->sapDatabase());
         $slpCode = $this->normalizeText($user?->sapSalesCode());
 
-        if (! $dbSap || ! $slpCode) {
+        if ($dbSap === '' || $slpCode === '') {
             return $this->unavailableResponse(
                 'Konfigurasi SAP user belum lengkap.',
                 $requestedCardCode,
@@ -105,7 +105,7 @@ class OutstandingReceivableService
         $dbSap = $this->normalizeText($user?->sapDatabase());
         $slpCode = $this->normalizeText($user?->sapSalesCode());
 
-        if (! $dbSap || ! $slpCode) {
+        if ($dbSap === '' || $slpCode === '') {
             return collect();
         }
 
